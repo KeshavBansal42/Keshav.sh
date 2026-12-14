@@ -1,119 +1,56 @@
+import { duelFraming } from "./framing";
+import { resolutionBudget } from "./quality";
+import { buildStage } from "./stage";
+import { landscape } from "./landscape";
+import { poseLimbs } from "./fighters";
+import { scarf, wind, flock, bridgeShadows } from "./scenery";
 import { duel, animateFighter } from "./duel";
 import { paperMotion, strikes } from "./paperMotion";
 import { bladeTrail } from "./trail";
 import * as T from "three";
-function landscape() {
-  const c = document.createElement("canvas");
-  c.width = 2048;
-  c.height = 1024;
-  const g = c.getContext("2d"),
-    sky = g.createLinearGradient(0, 0, 0, 730);
-  sky.addColorStop(0, "#922036");
-  sky.addColorStop(0.55, "#fb5132");
-  sky.addColorStop(1, "#ffbc65");
-  g.fillStyle = sky;
-  g.fillRect(0, 0, 2048, 1024);
-  g.fillStyle = "#fff1b1";
-  g.beginPath();
-  g.arc(1024, 501, 156, 0, 7);
-  g.fill();
-  let r = Math.random;
-  for (let i = 0; i < 150; i++) {
-    g.fillStyle = "#ffe8aa35";
-    g.fillRect(r() * 2048, 355 + r() * 300, r() * 310, r() * 3);
-  }
-  for (let j = 0; j < 4; j++) {
-    g.fillStyle = ["#de5337", "#b03633", "#762033", "#40162a"][j];
-    g.beginPath();
-    g.moveTo(0, 1024);
-    for (let x = 0; x <= 2048; x += 2) {
-      let y =
-        565 +
-        j * 56 -
-        Math.abs(x - 1024) * 0.23 +
-        50 * Math.sin(x * 0.013 + j * 8) +
-        17 * Math.sin(x * 0.044) +
-        r() * 10;
-      g.lineTo(x, y);
-      if (j > 1 && r() < 0.25) {
-        let h = r() * 50;
-        g.fillRect(x, y - h, 2, h + 6);
-        for (let k = 0; k < 7; k++)
-          g.fillRect(x - k, y - h + (k * h) / 7, k * 2, 5);
-      }
-    }
-    g.lineTo(2048, 1024);
-    g.fill();
-    if (j === 2) {
-      g.save();
-      g.translate(1530, 562);
-      g.fillStyle = "#501528";
-      g.fillRect(-2, -296, 4, 300);
-      for (let k = 0; k < 5; k++) {
-        g.fillRect(-37, -45, 74, 80);
-        g.beginPath();
-        g.moveTo(0, -96);
-        g.quadraticCurveTo(66, -39, 99, -64);
-        g.lineTo(70, -37);
-        g.lineTo(-70, -37);
-        g.lineTo(-99, -64);
-        g.quadraticCurveTo(-66, -39, 0, -96);
-        g.fill();
-        g.translate(0, -48);
-        g.scale(0.9, 0.97);
-      }
-      g.restore();
-    }
-  }
-  for (let i = 0; i < 150000; i++) {
-    g.fillStyle = r() < 0.5 ? "#34002015" : "#fff8cc19";
-    g.fillRect(r() * 2048, r() * 740, 1.6, 1.6);
-  }
-  return c;
-}
 export function create(canvas) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true }),
     scene = new T.Scene(),
-    cam = new T.PerspectiveCamera(41, 1, 0.08, 90);
-  const bg = new T.CanvasTexture(landscape());
+    cam = new T.PerspectiveCamera(41, 1, 0.08, 180);
+  scene.add(cam);
+  const birds = flock(cam);
+  const pointer = new T.Vector2();
+  function track(e) {
+    if (e.pointerType !== "mouse") return;
+    pointer.set(e.clientX / innerWidth - 0.5, e.clientY / innerHeight - 0.5);
+  }
+  function center() {
+    pointer.set(0, 0);
+  }
+  const skies = [landscape()];
+  let night = false,
+    previousSky;
+  const bg = new T.CanvasTexture(skies[0]);
   bg.colorSpace = T.SRGBColorSpace;
   scene.background = bg;
-  let width;
+  let budget,
+    dirty = true;
+  function clearSky() {
+    previousSky?.remove();
+    previousSky = null;
+  }
   function resize() {
-    width = (10 * innerWidth) / innerHeight;
-    cam.aspect = width / 10;
+    clearSky();
+    cam.aspect = innerWidth / Math.max(1, innerHeight);
     cam.updateProjectionMatrix();
-    bg.repeat.x = Math.min(1, width / 20);
+    bg.repeat.x = Math.min(1, cam.aspect / 2);
     bg.offset.x = (1 - bg.repeat.x) / 2;
-    renderer.setPixelRatio(Math.min(1.6, devicePixelRatio, 1800 / innerWidth));
+    dirty = true;
+    budget = resolutionBudget(innerWidth, innerHeight, devicePixelRatio);
+    renderer.setPixelRatio(budget.ratio);
     renderer.setSize(innerWidth, innerHeight, false);
   }
   resize();
   window.addEventListener("resize", resize);
-  const dark = 0x140f1b,
-    red = 0xf32c15,
-    gold = 0xffac39,
-    box = new T.BoxGeometry(),
-    rock = new T.DodecahedronGeometry(0.5),
-    cone = new T.ConeGeometry(0.5, 1, 9),
-    mats = new Map();
-  function group(parent, x = 0, y = 0, z = 0) {
-    let a = new T.Group();
-    parent.add(a);
-    a.position.set(x, y, z);
-    return a;
-  }
-  function part(parent, color, x, y, w, h, d, angle = 0, z = 0, geo = box) {
-    if (!mats.has(color))
-      mats.set(color, new T.MeshLambertMaterial({ color, flatShading: true }));
-    let a = new T.Mesh(geo, mats.get(color));
-    parent.add(a);
-    a.position.set(x, y, z);
-    a.scale.set(w, h, d);
-    a.rotation.z = angle;
-    return a;
-  }
-  scene.add(new T.HemisphereLight(0xffd2be, 0x784963, 1.6));
+  window.addEventListener("pointermove", track);
+  document.addEventListener("pointerleave", center);
+  const ambient = new T.HemisphereLight(0xffd2be, 0x784963, 1.6);
+  scene.add(ambient);
   let light = new T.DirectionalLight(0xffc078, 4);
   light.position.set(1, 4, -2);
   scene.add(light);
@@ -122,314 +59,59 @@ export function create(canvas) {
   const key = new T.DirectionalLight(0xffe3bf, 1.75);
   key.position.set(3, 5, 5);
   scene.add(key);
-  let ground = group(scene);
-  const wood = 0x482128,
-    lacquer = 0x981f14;
-  for (let i = -32; i <= 32; i++) {
-    part(
-      ground,
-      [0x633d36, 0x543132, 0x583836][(i + 33) % 3],
-      i * 0.62,
-      -1.1,
-      0.608,
-      0.2,
-      7,
-    );
-    for (let z of [-2.7, 2.7])
-      part(ground, dark, i * 0.62, -0.998, 0.055, 0.012, 0.055, 0, z);
-  }
-  for (let side of [-1, 1]) {
-    let z = side * 3.4;
-    for (let y of [-0.8, -0.25]) part(ground, wood, 0, y, 40, 0.12, 0.14, 0, z);
-    for (let i = -6; i <= 6; i++) {
-      let x = i * 3;
-      part(ground, lacquer, x, -0.53, 0.21, 1.19, 0.21, 0, z);
-      part(ground, gold, x, 0.055, 0.23, 0.07, 0.23, 0, z);
-      if (i % 2 && (side < 0 || Math.abs(i) > 1)) {
-        part(
-          ground,
-          0xffb441,
-          x,
-          0.43,
-          0.38,
-          0.68,
-          0.38,
-          0,
-          z,
-        ).material.emissive.setHex(0xff7722);
-        part(ground, dark, x, 0.89, 0.94, 0.34, 0.94, 0, z, cone);
-        for (let d of [-0.18, 0.18])
-          part(
-            ground,
-            wood,
-            x,
-            0.43,
-            0.4,
-            0.036,
-            0.4,
-            0,
-            z + d * 0.01,
-          ).position.y += d;
-      }
-    }
-    for (let k = 0; k < 3; k++) {
-      if (side < 0) break;
-      let x = 9 + k * 4;
-      for (let j of [-1, 1]) {
-        part(ground, lacquer, x, 2, 0.48, 6, 0.48, 0, j * 2.65);
-        part(ground, dark, x, -0.25, 0.55, 1.5, 0.55, 0, j * 2.65);
-      }
-      part(ground, lacquer, x, 3.9, 0.37, 0.32, 8);
-      part(ground, lacquer, x, 4.95, 0.58, 0.52, 9);
-      part(ground, dark, x, 5.31, 0.85, 0.23, 9.6);
-      part(ground, gold, x, 4.38, 0.64, 1, 0.75);
-    }
-    // Keep the positive-Z camera corridor clear on portrait screens.
-    if (side > 0) continue;
-    for (let i = 0; i < 56; i++) {
-      let x = Math.random() * 50 - 25,
-        z = side * (9 + Math.random() * 15),
-        h = 3 + Math.random() * 10;
-      part(ground, wood, x, -2, 0.4, h, 0.4, 0, z);
-      for (let j = 0; j < 4; j++)
-        part(
-          ground,
-          i % 4 ? 0x271724 : 0x90201b,
-          x,
-          -3 + h * 0.44 + j * 1.1,
-          4 - j * 0.68,
-          4,
-          4 - j * 0.68,
-          0,
-          z,
-          cone,
-        );
-    }
-  }
-  // Batch stationary scenery by shared material and geometry.
-  const batches = new Map();
-  for (const mesh of ground.children) {
-    const id = mesh.geometry.id + "-" + mesh.material.id;
-    if (!batches.has(id)) batches.set(id, []);
-    batches.get(id).push(mesh);
-  }
-  ground.clear();
-  for (const meshes of batches.values()) {
-    const first = meshes[0],
-      batch = new T.InstancedMesh(
-        first.geometry,
-        first.material,
-        meshes.length,
-      );
-    meshes.forEach((mesh, i) => {
-      mesh.updateMatrix();
-      batch.setMatrixAt(i, mesh.matrix);
-    });
-    ground.add(batch);
-  }
-  function fighter(enemy) {
-    let root = group(scene),
-      body = group(root, 0, 0.93),
-      cloth = enemy ? 0x741b21 : 0x293044;
-    const legs = [];
-    for (let s of [-1, 1]) {
-      const leg = group(root, 0, 0.94);
-      legs.push(leg);
-      part(leg, dark, s * 0.29, -0.43, 0.31, 1, 0.35, s * 0.45);
-      part(leg, cloth, s * 0.23, -0.21, 0.5, 0.72, 0.55, s * 0.45, 0, rock);
-      part(leg, dark, s * 0.49, -0.85, 0.46, 0.18, 0.36);
-      part(body, cloth, s * 0.23, 0.05, 0.48, 0.77, 0.65, s * 0.42);
-    }
-    part(body, cloth, 0, 0.58, 0.78, 1.16, 0.76, 0, 0, rock);
-    part(body, dark, 0, 0.29, 0.69, 0.19, 0.65);
-    part(body, dark, 0.09, 1.28, 0.55, 0.65, 0.58, 0, 0, rock);
-    part(
-      body,
-      enemy ? red : gold,
-      0.27,
-      1.32,
-      enemy ? 0.24 : 0.04,
-      0.045,
-      0.48,
-      0.12,
-    );
-    let tail = group(body, -0.12, 1.04);
-    if (enemy) {
-      for (let s of [-1, 1]) {
-        part(
-          body,
-          gold,
-          0.09 + s * 0.29,
-          1.68,
-          0.22,
-          0.76,
-          0.24,
-          -s * 0.54,
-          0,
-          cone,
-        );
-        for (let k = 0; k < 3; k++)
-          part(
-            body,
-            k === 2 ? gold : dark,
-            s * (0.38 + k * 0.046),
-            0.98 - k * 0.12,
-            0.47,
-            0.12,
-            0.8,
-            -s * 0.24,
-          );
-      }
-      part(body, dark, 0.06, 1.56, 0.85, 0.38, 0.85, 0, 0, cone);
-    } else {
-      part(body, 0x352028, 0.12, 1.73, 1.57, 0.46, 1.57, 0, 0, cone);
-      part(body, red, 0, 1.04, 0.76, 0.21, 0.68);
-      for (let k = 0; k < 6; k++)
-        part(
-          tail,
-          red,
-          -0.23 - k * 0.32,
-          0.12 * Math.sin(k),
-          0.4,
-          0.21 - k * 0.021,
-          0.12,
-          -0.34 * Math.cos(k),
-        );
-    }
-    part(body, dark, 0.18, 0.77, 0.32, 0.69, 0.4, 0.83, 0.35);
-    let arm = group(body, 0.43, 0.59, 0.39);
-    part(arm, cloth, 0.14, 0, 0.55, 0.23, 0.28);
-    part(arm, gold, 0.42, 0, 0.08, 0.38, 0.24);
-    part(arm, enemy ? gold : 0xffffff, 1.21, 0, 1.55, 0.07, 0.09);
-    part(arm, dark, 0.32, 0, 0.22, 0.25, 0.3);
-
-    const shadow = new T.Mesh(
-      new T.CircleGeometry(1, 28),
-      new T.MeshBasicMaterial({
-        color: 0x100b15,
-        transparent: true,
-        opacity: 0.58,
-      }),
-    );
-    shadow.rotation.x = -Math.PI / 2;
-    shadow.scale.set(1.06, 0.52, 1);
-    scene.add(shadow);
-    part(body, cloth, 0.04, 0.68, 0.35, 0.86, 0.4, 0.28, -0.38);
-    part(body, dark, 0.22, 0.36, 0.34, 0.27, 0.35, 0, -0.38);
-    for (let k = 0; k < 4; k++) {
-      part(
-        body,
-        enemy ? gold : 0x987147,
-        0,
-        0.36 + k * 0.115,
-        0.71,
-        0.032,
-        0.69,
-      );
-      part(
-        body,
-        enemy ? dark : 0x393648,
-        -0.04,
-        0.05 - k * 0.09,
-        0.81 + k * 0.075,
-        0.1,
-        0.78,
-      );
-    }
-    if (!enemy) {
-      for (let k = 0; k < 16; k++) {
-        let a = (k * Math.PI) / 8;
-        part(
-          body,
-          0xae743c,
-          0.12 + 0.36 * Math.cos(a),
-          1.74,
-          0.022,
-          0.022,
-          0.8,
-          0,
-          0.36 * Math.sin(a),
-        ).rotation.set(0.54, Math.PI / 2 - a, 0, "YXZ");
-      }
-      part(body, 0x321d21, 0.27, 1.21, 0.28, 0.2, 0.47);
-      for (let side of [-1, 1]) {
-        part(
-          body,
-          0xffd996,
-          0.392,
-          1.326,
-          0.034,
-          0.037,
-          0.126,
-          0,
-          side * 0.123,
-        ).material.emissive.setHex(0xf98929);
-        part(
-          body,
-          dark,
-          0.38,
-          1.392,
-          0.06,
-          0.056,
-          0.224,
-          0,
-          side * 0.12,
-        ).rotation.x = -side * 0.2;
-      }
-      part(body, red, -0.34, 0.28, 0.26, 0.27, 0.38, 0.3);
-    }
-    part(
-      arm,
-      0xe7faff,
-      1.21,
-      -0.035,
-      1.56,
-      0.025,
-      0.099,
-    ).material.emissive.setHex(0x91bedc);
-    return {
-      root,
-      body,
-      arm,
-      tail,
-      shadow,
-      legs,
-      previousX: 0,
-      stride: 0,
-      motion: 0,
-    };
-  }
-  let hero = fighter(false),
-    boss = fighter(true);
+  const { hero, boss, glow, lightLanterns, resources } = buildStage(scene);
+  const flutter = scarf(hero.tail);
+  const shadows = bridgeShadows(scene, glow, [hero, boss]);
   const trail = bladeTrail(scene, hero.arm);
-  const wardenTrail = bladeTrail(scene, boss.arm);
+  const wardenTrail = bladeTrail(scene, boss.arm, true);
   const pulse = (t, start, peak, end) =>
     smooth(t, start, peak) * (1 - smooth(t, peak, end));
-  let leaves = new T.InstancedMesh(
-      box,
-      new T.MeshBasicMaterial({ color: red }),
-      85,
-    ),
-    dummy = new T.Object3D();
-  scene.add(leaves);
-  const spark = new T.Color(0xffe099),
-    ember = new T.Color(red);
-  leaves.material.color.set(0xffffff);
-  for (let i = 0; i < 85; i++) leaves.setColorAt(i, ember);
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const papers = paperMotion(cam, reduced);
+  const breeze = wind(scene);
+  const preference = matchMedia("(prefers-reduced-motion: reduce)");
+  let reduced = preference.matches;
+  let papers = paperMotion(cam, reduced);
+  function changeMotion() {
+    reduced = preference.matches;
+    papers = paperMotion(cam, reduced);
+    clearSky();
+    dirty = true;
+  }
+  preference.addEventListener("change", changeMotion);
   let mode = "home",
     chapter = 0,
     since = 0;
   const flash = new T.PointLight(0xff8833, 0, 5);
   scene.add(flash);
+  const burst = new T.Sprite(
+    new T.SpriteMaterial({
+      map: glow,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    }),
+  );
+  const ring = new T.Mesh(
+    new T.RingGeometry(0.94, 1, 48),
+    new T.MeshBasicMaterial({
+      transparent: true,
+      blending: T.AdditiveBlending,
+      depthWrite: false,
+      side: T.DoubleSide,
+    }),
+  );
+  let hitKind = "hit";
+  scene.add(burst, ring);
   const target = new T.Vector3();
   const contact = new T.Vector3(1.94, 1.04, 0.51);
   const axis = new T.Vector3(1, 0, 0),
     local = new T.Vector3(),
     pose = new T.Quaternion();
+  function lockPose(f, point, weight) {
+    f.body.worldToLocal(local.copy(point)).sub(f.arm.position).normalize();
+    f.arm.quaternion.slerp(pose.setFromUnitVectors(axis, local), weight);
+  }
   let job,
     paused = false,
+    suspendedAt = null,
     last = 0;
   // Real time drives the camera. The fighters cross contact in stretched time.
   function phase(seconds) {
@@ -447,9 +129,12 @@ export function create(canvas) {
   ];
   const smooth = T.MathUtils.smoothstep,
     mix = T.MathUtils.lerp;
-  let fight;
+  let fight,
+    hudBottom = 0.2,
+    controlsTop = 0.8;
   let cueSound,
     openedLock = false,
+    papersReady = false,
     locked = false,
     opened = false,
     flashTime = -Infinity;
@@ -462,7 +147,20 @@ export function create(canvas) {
     roll: 0,
   };
   function render(time) {
-    if (paused || time - last < (job || fight ? 15 : 32)) return;
+    const active = !!(job || fight);
+    if (
+      paused ||
+      suspendedAt !== null ||
+      (!dirty && (fight?.paused || fight?.replay.still))
+    ) {
+      last = time;
+      return;
+    }
+    if (time - last < (active ? 15 : 32)) return;
+    if (reduced && mode === "home" && !dirty) return;
+    const ratio = budget.sample(time - last, active);
+    if (ratio) renderer.setPixelRatio(ratio);
+    dirty = false;
     const dt = Math.min(0.08, (time - last) / 1000);
     last = time;
     const seconds = job ? Math.max(0, (time - job.start) / 1000) : 0;
@@ -523,8 +221,8 @@ export function create(canvas) {
 
     hero.arm.rotation.x = boss.arm.rotation.x = boss.arm.rotation.y = 0;
     hero.arm.rotation.y = 0;
-    hero.arm.position.x = 0.43;
-    hero.arm.position.y = 0.59;
+    hero.arm.position.x = boss.arm.position.x = 0.43;
+    hero.arm.position.y = boss.arm.position.y = 0.59;
     contact.set(1.94, 1.04, 0.51);
     const defense = mode === "story" && (chapter === 0 || chapter === 2);
     const approach = smooth(elapsed, 0, 0.78);
@@ -543,8 +241,8 @@ export function create(canvas) {
       hero.arm.rotation.z =
         0.27 +
         p * [-0.04, -0.06, -0.47, 0.05][n] +
-        wind * [0.54, -1.48, 1.64, 0.18][n];
-      hero.arm.rotation.y = wind * [0.92, -0.23, 0.14, 1.18][n];
+        wind * [0.54, -0.65, 1.64, 0.18][n];
+      hero.arm.rotation.y = wind * [0.92, -1.12, 0.14, 1.18][n];
       hero.body.position.y -= n === 1 ? 0.34 * p * (1 - sweep) : 0;
       hero.arm.position.y += n === 2 ? 0.46 * wind : 0;
       hero.arm.position.x += n === 0 ? 0.32 * strike : 0;
@@ -647,7 +345,7 @@ export function create(canvas) {
         smooth(seconds, 2.02, 2.58) * (1 - smooth(seconds, 2.58, 4.85));
       if (n === 3) {
         hero.body.position.y -= 0.32 * windup + 0.18 * through;
-        hero.arm.rotation.z += 1.36 * windup - 0.98 * through;
+        hero.arm.rotation.z += 1.36 * windup - 0.52 * through;
         hero.body.rotation.z += 0.27 * windup - 0.34 * through;
         hero.arm.rotation.y -= 0.68 * through;
         hero.root.position.z += 0.5 * through;
@@ -716,7 +414,7 @@ export function create(canvas) {
       const follow = pulse(seconds, 3.16, 3.56, 4.94);
       hero.root.position.x += 1.08 * pulse(seconds, 2.45, 3.16, 4.33);
       hero.arm.rotation.y += 1.68 * reverse - 1.35 * follow;
-      hero.arm.rotation.z -= 1.55 * follow;
+      hero.arm.rotation.z -= 1.28 * follow;
       hero.body.rotation.y += 0.96 * reverse - 0.84 * follow;
       hero.body.position.y -= 0.24 * follow;
       boss.body.rotation.z += 0.39 * follow;
@@ -759,7 +457,7 @@ export function create(canvas) {
     if (finish) {
       boss.body.position.y = mix(boss.body.position.y, 0.31, fall);
       boss.body.rotation.z = mix(boss.body.rotation.z, -0.9, fall);
-      boss.arm.rotation.z = mix(boss.arm.rotation.z, -0.45, fall);
+      boss.arm.rotation.z = mix(boss.arm.rotation.z, 0.76, fall);
     }
     const showcase = story && chapter === 2;
     const hop = smooth(elapsed, 0.79, 1.52);
@@ -810,14 +508,10 @@ export function create(canvas) {
         : crossing
           ? 1
           : 1 - smooth(Math.abs(u - 0.48), 0.006, 0.068));
-    if (weight > 0)
-      for (const f of [hero, boss]) {
-        f.body
-          .worldToLocal(local.copy(contact))
-          .sub(f.arm.position)
-          .normalize();
-        f.arm.quaternion.slerp(pose.setFromUnitVectors(axis, local), weight);
-      }
+    if (weight > 0) {
+      lockPose(hero, contact, weight);
+      lockPose(boss, contact, weight);
+    }
     if (defense && !opened && elapsed >= 0.18) {
       opened = true;
       cueSound("swing");
@@ -852,43 +546,77 @@ export function create(canvas) {
       job.hit();
       job.hit = null;
     }
+    let frame;
     if (fight) {
-      fight.step(dt);
-      heroArc = animateFighter(hero, fight.player);
-      bossArc = animateFighter(boss, fight.enemy);
-      jump = fight.player.y * 0.7;
-      if (fight.impact) {
+      const playback = fight.replay.advance(dt);
+      frame = playback || fight;
+      if (!fight.paused) fight.step(playback ? 0 : dt);
+      if (playback?.seeked) {
+        flashTime = -Infinity;
+        trail(time, 0);
+        wardenTrail(time, 0);
+        hero.previousX = frame.player.x;
+        boss.previousX = frame.enemy.x;
+      }
+      if (playback?.impact)
+        cueSound(playback.impact.kind === "parry" ? "lock" : "hit", 0);
+      const spacing = frame.enemy.x - frame.player.x;
+      heroArc = animateFighter(
+        hero,
+        frame.player,
+        dt,
+        t,
+        reduced,
+        spacing,
+        playback?.seeked,
+      );
+      bossArc = animateFighter(
+        boss,
+        frame.enemy,
+        dt,
+        t,
+        reduced,
+        spacing,
+        playback?.seeked,
+      );
+      jump = frame.player.y * 0.7;
+      wardenJump = frame.enemy.y * 0.7;
+      if (mode === "versus") boss.root.scale.set(-1, 1, 1);
+      if (frame.impact) {
         flashTime = time;
-        contact.set(fight.impact.x, fight.impact.y, 0.4);
+        hitKind = frame.impact.kind;
+        contact.set(frame.impact.x, frame.impact.y, 0.4);
+      }
+      // During a clash, hold the contact pose at the actual spark position
+      // before blending the arms into the two recoil poses.
+      if (hitKind === "clash" && time - flashTime < 190) {
+        const bind = 1 - smooth(time - flashTime, 78, 190);
+        const point = frame.impact ? contact : flash.position;
+        lockPose(hero, point, bind);
+        lockPose(boss, point, bind);
       }
     }
-    for (const f of [hero, boss])
-      f.shadow.position.set(f.root.position.x, -0.984, f.root.position.z);
-
     // Advance alternating feet by distance travelled, including backward recovery.
     for (const f of [hero, boss]) {
       const dx = f.root.position.x - f.previousX;
       f.previousX = f.root.position.x;
       if ((story || fight) && !reduced && Math.abs(dx) < 1) {
-        f.stride += dx * 5.3;
+        f.stride += dx * (f === hero ? 1 : -1) * 4.4;
         f.motion = mix(
           f.motion,
           Math.min(1, Math.abs(dx) / Math.max(0.001, dt * 1.2)),
           1 - Math.exp(-dt * 14),
         );
       } else f.motion = 0;
-      for (let j = 0; j < 2; j++) {
-        const phase = f.stride + j * Math.PI;
-        const leg = f.legs[j];
-        const tuck = f === hero ? jump : wardenJump;
-        leg.rotation.z =
-          0.24 * Math.sin(phase) * f.motion + tuck * (j ? 0.58 : -0.79);
-        leg.position.y =
-          0.94 +
-          0.105 * Math.max(0, Math.cos(phase)) * f.motion -
-          (j ? 1 : -1) * 0.49 * Math.sin(leg.rotation.z);
-      }
+      const opponent = f === hero ? boss : hero;
+      poseLimbs(
+        f,
+        f === hero ? jump : wardenJump,
+        story || fight ? opponent : null,
+      );
     }
+    shadows(night);
+    flutter(t, hero.motion);
     const mobile = cam.aspect < 0.85;
     const age = reduced ? 0 : (time - since) * 0.001;
 
@@ -896,13 +624,26 @@ export function create(canvas) {
     let angle = mode === "home" ? -0.77 + 0.14 * drift : -1.04 + 0.12 * drift;
     let range = Math.max(10, 10 / cam.aspect),
       height = 2.7,
-      aim = 0.93,
+      aim = 1.08,
       focus = 0;
     if (mobile) {
-      angle = -1.17 + 0.05 * drift;
-      range = Math.max(11.5, 5.7 / cam.aspect);
+      angle = -1.07 + 0.05 * drift;
+      range = Math.max(
+        13.6 + 1.2 * (1 - smooth(innerHeight, 610, 770)),
+        6.3 / cam.aspect,
+      );
       focus = -0.45;
-      height = 3.6;
+      height = 3.04;
+      aim = 0.27 + 0.31 * smooth(innerHeight, 650, 940);
+    }
+    if (mode === "home" && !mobile && innerHeight <= 640) {
+      // Leave the center of the bridge clear for the compact project paper.
+      angle += 0.16;
+      range += 0.44;
+    }
+    if (mode === "home" && !reduced) {
+      angle += pointer.x * (mobile ? 0.055 : 0.12);
+      height += pointer.y * 0.42;
     }
     if (job && !reduced) {
       angle += p * [0.86, 0.5, 1.24, 0.66, 0.32, 0.42][n];
@@ -972,21 +713,61 @@ export function create(canvas) {
       aim = mix(aim, mobile ? 0.66 : 0.48, reveal);
       range = mix(range, mobile ? 8.4 : 5.18, reveal);
     }
+    let verticalFit = 0;
     if (fight) {
-      const gap = fight.enemy.x - fight.player.x;
-      angle = -0.08;
-      focus = (fight.enemy.x + fight.player.x) / 2;
-      range = Math.max(8.2, (gap + 2.95) / (0.72 * cam.aspect));
-      aim = mobile ? -0.01 : 0.65;
-      height = 1.7;
+      const replaying = fight.replay.playing && !reduced;
+      angle = replaying ? 0.33 : -0.08;
+      focus = (frame.enemy.x + frame.player.x) / 2;
+      const framing = duelFraming(
+        mode === "versus",
+        frame,
+        cam.aspect,
+        replaying ? 0.12 : hudBottom,
+        replaying ? 0.86 : controlsTop,
+      );
+      range = framing.range;
+      if (!fight.finished) verticalFit = framing.vertical;
+      aim = framing.aim;
+      const lift = Math.max(frame.player.y, frame.enemy.y);
+      height = (replaying ? 1.04 : 1.7) + 0.25 * lift;
+      if (!reduced && (!frame.player.hp || !frame.enemy.hp)) {
+        angle = -0.42;
+        height = 1.12;
+        range *= 0.91;
+      }
     }
     // Exponential damping keeps the orbit continuous even if input is delayed.
-    const response = 1 - Math.exp(-dt * (story ? 5 : 10));
+    const response =
+      reduced || frame?.seeked ? 1 : 1 - Math.exp(-dt * (story ? 5 : 10));
     rig.angle = angle = mix(rig.angle, angle, response);
-    rig.range = range = mix(rig.range, range, response);
+    // Zoom out fast enough to keep both participants on screen on a retreat.
+    const fit = fight
+      ? (frame.enemy.x - frame.player.x + 1.62) / (0.74 * cam.aspect)
+      : 0;
+    rig.range = range = Math.max(
+      fit,
+      verticalFit,
+      mix(rig.range, range, response),
+    );
+    scene.fog.density = Math.min(0.046, 0.39 / range);
     rig.height = height = mix(rig.height, height, response);
-    rig.focus = focus = mix(rig.focus, focus, response);
-    rig.aim = aim = mix(rig.aim, aim, response);
+    const focusLag = fight
+      ? Math.max(
+          0.02,
+          (range * cam.aspect * 0.74 - (frame.enemy.x - frame.player.x + 1.5)) /
+            2,
+        )
+      : Infinity;
+    rig.focus = focus = T.MathUtils.clamp(
+      mix(rig.focus, focus, response),
+      focus - focusLag,
+      focus + focusLag,
+    );
+    rig.aim = aim = mix(
+      rig.aim,
+      aim,
+      fight ? Math.max(response, 1 - Math.exp(-dt * 18)) : response,
+    );
     rig.roll = mix(
       rig.roll,
       cinematic && !reduced ? 0.048 * p * Math.sin(seconds * 1.2 + n) : 0,
@@ -1000,6 +781,30 @@ export function create(canvas) {
         .set(paperHit.x, paperHit.y, paperHit.z)
         .add(boss.root.position);
     flash.intensity = impact * (n === 3 ? 47 : job?.pushed ? 38 : 24);
+    const counter = hitKind === "parry" || hitKind === "clash";
+    const tint = counter ? 0x73edff : hitKind === "break" ? 0xff4922 : 0xffb041;
+    if (reduced) flash.intensity *= 0.22;
+    flash.color.setHex(tint);
+    burst.visible = !reduced && impact > 0;
+    if (burst.visible) {
+      burst.position.copy(flash.position);
+      burst.material.color.setHex(tint);
+      burst.material.opacity = impact;
+      burst.scale.set(3.5 * impact + 0.7, 1.9 * impact + 0.3, 1);
+    }
+    ring.visible =
+      !reduced && ageOfHit < 0.25 && (counter || hitKind === "break");
+    if (ring.visible) {
+      ring.position.copy(flash.position);
+      ring.material.color.setHex(tint);
+      ring.material.opacity = (1 - ageOfHit * 4) ** 2;
+      ring.scale.setScalar(0.14 + Math.sqrt(ageOfHit) * 3.6);
+    }
+    if (fight && !reduced && impact > 0) {
+      const kick = Math.sin(ageOfHit * 52) * impact * impact;
+      height += kick * 0.08;
+      range -= impact * (counter ? 0.22 : 0.13);
+    }
     cam.position.set(
       focus + Math.sin(angle) * range,
       height,
@@ -1008,35 +813,31 @@ export function create(canvas) {
     target.set(focus, aim, 0);
     cam.lookAt(target);
     cam.rotateZ(rig.roll);
-    if (story && chapter === 2) papers(hero.root, boss.root, elapsed, seconds);
-    bg.offset.x = (1 - bg.repeat.x) / 2 - angle * 0.14;
-    bg.wrapS = T.MirroredRepeatWrapping;
-    for (let i = 0; i < 85; i++) {
-      if (i < 30 && ageOfHit < 0.54) {
-        const h = Math.sqrt(ageOfHit) * (n === 3 ? 5 : 3);
-        dummy.position.set(
-          flash.position.x + Math.sin(i * 8) * h,
-          flash.position.y + Math.cos(i * 8) * h - h * h * 0.2,
-          flash.position.z + Math.sin(i) * h,
-        );
-        dummy.scale.set(0.19, 0.035, 0.03);
-        dummy.rotation.set(0, 0, i * 8);
-      } else {
-        dummy.position.set(
-          ((t * (1 + (i % 3)) + i * 23) % 30) - 15,
-          6 - ((t * 0.7 + i * 13) % 9),
-          (i % 13) - 6,
-        );
-        dummy.rotation.set(i + t, i, t * 4 + i);
-        dummy.scale.set(0.125, 0.045, 0.02);
-      }
-      dummy.updateMatrix();
-      leaves.setMatrixAt(i, dummy.matrix);
-      if (i < 30) leaves.setColorAt(i, ageOfHit < 0.54 ? spark : ember);
+    if (ring.visible) ring.quaternion.copy(cam.quaternion);
+    if (
+      showcase &&
+      papers(hero.root, boss.root, elapsed, seconds) &&
+      !papersReady &&
+      openedLock
+    ) {
+      papersReady = true;
+      cueSound("papersReady");
     }
-    leaves.instanceColor.needsUpdate = true;
-    leaves.instanceMatrix.needsUpdate = true;
+    lightLanterns(cam, t);
+    birds(age + 4, night, !reduced && mode === "home");
+    bg.offset.x = (1 - bg.repeat.x) / 2 - angle * 0.038 * bg.repeat.x;
+    bg.wrapS = T.MirroredRepeatWrapping;
+    breeze(
+      t,
+      night,
+      reduced ? Infinity : ageOfHit,
+      flash.position,
+      counter,
+      n === 3,
+      reduced ? null : frame,
+    );
     renderer.render(scene, cam);
+    if (!canvas.hasAttribute("data-live")) canvas.setAttribute("data-live", "");
     if (job && u === 1 && job.done) {
       const done = job.done;
       job.done = null;
@@ -1046,15 +847,83 @@ export function create(canvas) {
   }
   renderer.setAnimationLoop(render);
   return {
-    startFight(publish) {
-      fight = duel(publish, (type, index) => cueSound(type, index));
+    suspend(hidden) {
+      if (hidden && suspendedAt === null) suspendedAt = performance.now();
+      if (!hidden && suspendedAt !== null) {
+        const delay = performance.now() - suspendedAt;
+        since += delay;
+        if (job) job.start += delay;
+        flashTime += delay;
+        suspendedAt = null;
+        dirty = true;
+      }
+    },
+    setNight(next) {
+      if (night === next) return;
+      if (
+        !reduced &&
+        !dirty &&
+        canvas.hasAttribute("data-live") &&
+        canvas.animate &&
+        !suspendedAt
+      ) {
+        // Copy the current render once. Keep the active scene moving underneath.
+        clearSky();
+        const layer = document.createElement("canvas");
+        layer.width = canvas.width;
+        layer.height = canvas.height;
+        const ctx = layer.getContext("2d");
+        renderer.render(scene, cam);
+        ctx.drawImage(canvas, 0, 0);
+        layer.setAttribute("aria-hidden", "true");
+        layer.style.opacity = "1";
+        layer.style.pointerEvents = "none";
+        canvas.after(layer);
+        layer.animate(
+          [
+            { clipPath: "polygon(-25% 0,100% 0,100% 100%,0 100%)" },
+            { clipPath: "polygon(100% 0,100% 0,100% 100%,125% 100%)" },
+          ],
+          {
+            duration: 520,
+            easing: "ease-in-out",
+            fill: "forwards",
+          },
+        ).onfinish = () => {
+          layer.remove();
+          if (previousSky === layer) previousSky = null;
+        };
+        previousSky = layer;
+      }
+      night = next;
+      dirty = true;
+      const index = Number(night);
+      skies[index] ??= landscape(night);
+      bg.image = skies[index];
+      bg.needsUpdate = true;
+      ambient.color.setHex(night ? 0x97bbff : 0xffd2be);
+      ambient.groundColor.setHex(night ? 0x48385e : 0x784963);
+      key.color.setHex(night ? 0x92aaff : 0xffe3bf);
+      light.color.setHex(night ? 0x80caff : 0xffc078);
+      light.intensity = night ? 3.3 : 4;
+      scene.fog.color.setHex(night ? 0x35598b : 0xd66b54);
+    },
+    setFightBounds(top, bottom) {
+      hudBottom = top;
+      controlsTop = bottom;
+      dirty = true;
+    },
+    startFight(publish, local) {
+      fight = duel(
+        publish,
+        (type, index, pan) => cueSound(type, index, pan),
+        Math.random,
+        local,
+      );
       return fight;
     },
     stopFight() {
       fight = null;
-    },
-    input(key, down) {
-      fight?.input(key, down);
     },
     play(n, hit, done) {
       job = { n, hit, done, start: performance.now() };
@@ -1063,29 +932,43 @@ export function create(canvas) {
       return locked;
     },
     direct(next, index, onSound) {
+      dirty = true;
       cueSound = onSound;
+      if (mode !== next) {
+        clearSky();
+        hitKind = "hit";
+        flashTime = -Infinity;
+      }
       if (mode !== next || index !== chapter) {
         since = performance.now();
         job = null;
         opened = false;
         openedLock = false;
+        papersReady = false;
         locked = false;
       }
       if (index !== 2 || next !== "story") papers(null);
       mode = next;
       chapter = index;
 
-      paused = mode === "quick" || mode === "fallback";
+      paused = mode === "fallback";
     },
     dispose() {
+      preference.removeEventListener("change", changeMotion);
       window.removeEventListener("resize", resize);
+      window.removeEventListener("pointermove", track);
+      document.removeEventListener("pointerleave", center);
+      clearSky();
       renderer.setAnimationLoop(null);
+      canvas.removeAttribute("data-live");
+      // Shared materials and primitives must only be released once.
+      const owned = new Set([bg, ...resources]);
       scene.traverse((o) => {
-        if (o.isInstancedMesh) o.dispose();
-        o.geometry?.dispose();
-        o.material?.dispose();
+        if (o.isInstancedMesh) owned.add(o);
+        if (o.geometry && !o.isSprite) owned.add(o.geometry);
+        if (o.material) owned.add(o.material);
       });
-      bg.dispose();
+      for (const resource of owned) resource.dispose();
       renderer.dispose();
     },
   };

@@ -2,16 +2,75 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=ronin" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#301321" />
     <meta
       name="description"
-      content="Keshav Bansal — Student and Developer. I build things that run."
+      content="I study at IIT Roorkee and build a lot of cool stuff. Take a look at my projects or challenge a friend to a duel."
     />
+    <meta property="og:title" content="Keshav Bansal — Interactive portfolio" />
+    <meta
+      property="og:description"
+      content="Explore Lords of Larceny, Rialto and goTorrent, or meet me on the bridge for a duel."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/preview.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Keshav Bansal’s illustrated mountain bridge at sunset"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
     <title>Keshav Bansal — Student and Developer</title>
+    <style>
+      html {
+        background: #140e12;
+        color: #fff3d6;
+      }
+      .poster,
+      .poster img {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        pointer-events: none;
+      }
+    </style>
   </head>
   <body>
+    <picture class="poster" aria-hidden="true">
+      <source media="(max-aspect-ratio: 4/5)" srcset="/bridge-portrait.webp" />
+      <img src="/bridge.webp" alt="" fetchpriority="high" />
+    </picture>
     <div id="root"></div>
+    <noscript>
+      <article
+        style="
+          position: relative;
+          margin: 10vh auto;
+          padding: 2rem;
+          background: #140e12e8;
+          max-width: 32rem;
+          font: 18px/1.5 system-ui;
+        "
+      >
+        <h1>Keshav Bansal</h1>
+        <p>
+          I study at IIT Roorkee and build a lot of cool stuff.
+        </p>
+        <a style="color: #ffcd8c" href="https://github.com/KeshavBansal42"
+          >View projects on GitHub</a
+        >
+        ·
+        <a style="color: #ffcd8c" href="mailto:keshavbansal9a@gmail.com"
+          >Email me</a
+        >
+      </article>
+    </noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

@@ -1,21 +1,29 @@
 import Fight from "./Fight";
-import Papers from "./Papers";
+import Portfolio from "./Portfolio";
+import Papers, { FeaturedPaper } from "./Papers";
 import { useState, useEffect, useRef } from "react";
-import { PROFILE as p, PROJECTS, SKILLS, LINKS } from "./data";
-const chapters = ["Whoami", "Skills", "Projects", "Contact"];
+import { PROFILE as p, PROJECTS, LINKS } from "./data";
 import { sound, silence, openAudio, preload, combat, holdTone } from "./steel";
+const chapters = ["About me", "Tech stack", "Projects", "Contact"];
 const questions = [
   "Who are you, stranger?",
-  "What tools do you trust?",
-  "And what have you built with them?",
+  "You fight well. Can you code?",
+  "Prove it. What have you built?",
   "Where can I find you after this duel?",
 ];
 const lines = [
-  "I’m Keshav Bansal, a student and developer at IIT Roorkee.",
-  "I use React and TypeScript, with Go, Node.js and PostgreSQL behind them.",
-  "Four projects. Let me show you.",
-  "You can find me on GitHub and LinkedIn, or email me.",
+  "Keshav Bansal. I study at IIT Roorkee. I play a lot of games. Sometimes I make them, too.",
+  "Better than I fight. Go and C++ for systems, React and TypeScript for the web, Flutter for mobile.",
+  "Lords of Larceny, Rialto and goTorrent, for starters. Catch!",
+  "You’ll find me in hell.",
 ];
+function readMute() {
+  try {
+    return localStorage.getItem("keshav.muted") === "true";
+  } catch {
+    return false;
+  }
+}
 function Contacts() {
   return (
     <nav className="contacts">
@@ -27,66 +35,105 @@ function Contacts() {
     </nav>
   );
 }
-function Info({ i }) {
+function Dialogue({
+  chapter,
+  busy,
+  finished,
+  reading,
+  suspended,
+  revealed,
+  onRead,
+}) {
+  const reply = busy || finished;
+  const contact = reply && chapter === 3;
+  const text = reply ? lines[chapter] : questions[chapter];
   return (
-    <article>
-      <h2>{chapters[i]}</h2>
-      {
-        [
-          <>
-            <strong>
-              {p.name} · {p.role} · {p.location}
-            </strong>
-            <p>{p.bio}</p>13+ public repos
-          </>,
-          SKILLS.map((s) => (
-            <p key={s.category}>
-              <strong>{s.category}</strong>
-              <br />
-              {s.items.join(" · ")}
-            </p>
-          )),
-          PROJECTS.map((s) => (
-            <p key={s.id}>
-              <a href={s.link} target="_blank" rel="noreferrer">
-                {s.name} ↗
-              </a>{" "}
-              {s.team && "· Team project"}
-              <br />
-              {s.description}
-              <br />
-              <small>{s.stack.join(" · ")}</small>
-            </p>
-          )),
-          LINKS.map((l) => (
-            <p key={l.label}>
-              <a href={l.href}>{l.label === "Email" ? p.email : l.label} ↗</a>
-            </p>
-          )),
-        ][i]
-      }
-    </article>
+    <div
+      className={[
+        "speech",
+        busy && "answer",
+        contact && "closing",
+        suspended && "suspended",
+        revealed && "revealed",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    >
+      <strong>
+        {reply ? "Keshav" : "The Warden"} · 0{chapter + 1} {chapters[chapter]}
+      </strong>
+      {busy && !contact && (
+        <button
+          className="read"
+          aria-label={reading ? "Resume story" : "Pause story"}
+          title={reading ? "Resume story (Enter)" : "Pause story (Enter)"}
+          onClick={onRead}
+        >
+          {reading ? "▶ Resume" : "Ⅱ Pause"}
+        </button>
+      )}
+      <blockquote role="status">
+        {text.split(" ").map((word, j) => (
+          <span
+            key={j}
+            style={{
+              animationDelay:
+                (reply ? 240 + j * (contact ? 148 : 89) : j * 40) + "ms",
+            }}
+          >
+            {word}{" "}
+          </span>
+        ))}
+        {contact && (
+          <span className="punchline">JK. You can reach me here.</span>
+        )}
+      </blockquote>
+      {contact && <Contacts />}
+    </div>
   );
 }
 export default function App() {
+  const [mode, setMode] = useState("home");
+  const [night, setNight] = useState(false);
+  const [panel, setPanel] = useState(null);
+  const panelOpen = panel !== null;
+  const [lost, setLost] = useState(false);
+  const [hidden, setHidden] = useState(document.hidden);
+  const unavailable = lost || mode === "fallback";
+  const [dialogue, setDialogue] = useState("playing");
+  const reading = dialogue === "paused";
+  const covered = panelOpen || hidden || unavailable;
+  const suspended = covered || reading;
+  const returnFocus = useRef(null);
+  function openPortfolio(event, target) {
+    if (!mute) sound("menu");
+    setPanel(target);
+    returnFocus.current = event.currentTarget;
+  }
+  useEffect(() => {
+    if (!panelOpen && mode !== "fallback" && returnFocus.current) {
+      returnFocus.current.focus();
+      returnFocus.current = null;
+    }
+  }, [panelOpen, mode]);
   const muted = useRef(false),
     canvas = useRef(),
     arena = useRef(),
-    [mode, set] = useState("home"),
-    [ready, R] = useState(false),
-    [mute, setMute] = useState(false),
-    [i, I] = useState(0),
-    [cue, C] = useState(""),
-    [busy, B] = useState(false);
+    [ready, setReady] = useState(false),
+    [mute, setMute] = useState(readMute),
+    [chapter, setChapter] = useState(0),
+    [canAct, setCanAct] = useState(false),
+    [busy, setBusy] = useState(false);
   useEffect(() => {
     if (mute) return;
+    preload();
     // Retry on a user gesture when autoplay is suspended.
     const events = ["click", "keydown", "touchend"];
     function cleanup() {
       for (const event of events) window.removeEventListener(event, start);
     }
     function start() {
-      if (muted.current) return;
+      if (muted.current || document.hidden) return;
       openAudio()
         ?.then(cleanup)
         .catch(() => {});
@@ -96,47 +143,74 @@ export default function App() {
     return cleanup;
   }, [mute]);
   muted.current = mute;
-  const free = mode === "free",
+  const free = mode === "free" || mode === "versus",
     home = mode === "home",
-    quick = mode === "quick",
     story = mode === "story";
   useEffect(() => {
-    preload();
     let alive = true;
     function fail() {
       if (alive) {
-        R(false);
-        set("fallback");
+        setReady(false);
+        setMode("fallback");
       }
     }
     import("./arena")
       .then(({ create }) => {
         if (alive) {
           arena.current = create(canvas.current);
-          R(true);
+          setReady(true);
         }
       })
       .catch(fail);
-    canvas.current.addEventListener("webglcontextlost", fail);
+    const surface = canvas.current;
+    function lose(event) {
+      event.preventDefault();
+      setPanel((current) => current || "contact");
+      setLost(true);
+    }
+    function recover() {
+      setLost(false);
+    }
+    function visibility() {
+      setHidden(document.hidden);
+    }
+    document.addEventListener("visibilitychange", visibility);
+    surface.addEventListener("webglcontextlost", lose);
+    surface.addEventListener("webglcontextrestored", recover);
     return () => {
       alive = false;
-      canvas.current?.removeEventListener("webglcontextlost", fail);
+      document.removeEventListener("visibilitychange", visibility);
+      surface.removeEventListener("webglcontextlost", lose);
+      surface.removeEventListener("webglcontextrestored", recover);
       arena.current?.dispose();
     };
   }, []);
   useEffect(() => {
-    arena.current?.direct(mode, i, (event, variant = i) => {
-      if (event === "lock") C("Locked");
-      if (event === "release" || event === "lock")
+    arena.current?.direct(mode, chapter, (event, variant = chapter, pan) => {
+      if (event === "papersReady") {
+        setCanAct(true);
+        return;
+      }
+      if (story && chapter === 0 && event === "lock") setCanAct(true);
+      if (!free && (event === "release" || event === "lock"))
         holdTone(event === "lock" && !muted.current);
-      if (!muted.current && event !== "release") combat(event, variant);
+      if (!muted.current && event !== "release") combat(event, variant, pan);
     });
-  }, [mode, ready, i]);
-  const defense = story && (i === 0 || i === 2);
+  }, [mode, ready, chapter]);
+  useEffect(() => {
+    silence(mute || hidden || unavailable || reading);
+    if (!ready) return;
+    arena.current.suspend(suspended);
+    if (arena.current.bound()) holdTone(!suspended && !mute);
+  }, [suspended, ready, mute, hidden, unavailable, reading]);
+  useEffect(() => {
+    if (ready) arena.current?.setNight(night);
+  }, [night, ready]);
+  const defense = story && (chapter === 0 || chapter === 2);
 
-  useEffect(() => () => holdTone(false), [mode, i]);
+  useEffect(() => () => holdTone(false), [mode, chapter]);
   function attack(n) {
-    B(true);
+    setBusy(true);
     arena.current.play(
       n,
       () => {
@@ -144,44 +218,58 @@ export default function App() {
           combat(story && n === 3 ? "slash" : "hit", n);
       },
       () => {
-        B(false);
-        C("");
-        I(i + 1);
+        setDialogue("playing");
+        setBusy(false);
+        setCanAct(false);
+        setChapter(chapter + 1);
       },
     );
   }
   function go(next) {
     if (!mute) sound("menu");
-    set(next);
-    I(0);
-    C("");
+    setDialogue("playing");
+    setBusy(false);
+    setMode(next);
+    setChapter(0);
+    setCanAct(false);
+  }
+  function toggleReading() {
+    setDialogue(reading ? "resumed" : "paused");
   }
   function act(key) {
-    if (busy) return;
     if (key === "escape") {
       if (ready) go("home");
       return;
     }
+    if (busy) return;
     if (!free && key === " ") {
-      if (defense && cue !== "Locked") return;
+      if (defense && !canAct) return;
       if (home && ready) go("story");
       else if (story) {
-        if (i === 4) go("home");
-        else attack(i);
+        if (chapter === 4) go("home");
+        else attack(chapter);
       }
     }
   }
   useEffect(() => {
     function key(e) {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      if (covered || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented)
+        return;
       const input = e.key.toLowerCase();
+      if (
+        story &&
+        busy &&
+        chapter < 3 &&
+        input === "enter" &&
+        !e.target.closest?.("button,a")
+      ) {
+        if (!e.repeat) toggleReading();
+        return;
+      }
       if (input === " ") {
         if (
           !ready ||
-          quick ||
-          e.target.closest?.(
-            "header button, a, input, textarea, [contenteditable]",
-          )
+          e.target.closest?.("button, a, input, textarea, [contenteditable]")
         )
           return;
         e.preventDefault();
@@ -192,94 +280,119 @@ export default function App() {
     return () => window.removeEventListener("keydown", key);
   });
   return (
-    <main>
-      <canvas ref={canvas} />
+    <main className={night ? "night" : undefined}>
+      <canvas ref={canvas} aria-hidden="true" />
       <header>
-        <b>
-          <em>KB</em> <span>KESHAV.SH</span>
-        </b>
+        <div className="brand" aria-label="Keshav.sh">
+          <img src="/crest.svg" width="56" height="56" alt="Sunset ronin" />
+          <span>KESHAV.SH</span>
+        </div>
+        {home && (
+          <button
+            className="sky-switch"
+            aria-label={night ? "Switch to sunset" : "Switch to moonlight"}
+            title={night ? "Switch to sunset" : "Switch to moonlight"}
+            onClick={() => setNight((value) => !value)}
+          >
+            <svg
+              width="21"
+              height="21"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              {night ? (
+                <>
+                  <circle cx="12" cy="12" r="5" />
+                  <path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2" />
+                </>
+              ) : (
+                <path d="M21 14A9.3 9.3 0 0 1 10 3a9.3 9.3 0 1 0 11 11Z" />
+              )}
+            </svg>
+          </button>
+        )}
         <button
           aria-pressed={!mute}
           onClick={(event) => {
             event.currentTarget.blur();
-            silence(!mute);
+            muted.current = !mute;
+            try {
+              localStorage.setItem("keshav.muted", String(!mute));
+            } catch {
+              // Keep the current choice even when storage is disabled.
+            }
             if (mute) {
               sound("menu");
-              if (arena.current?.bound()) holdTone(true);
             }
             setMute(!mute);
           }}
         >
           {mute ? "♪" : "♫"} Sound {mute ? "off" : "on"}
         </button>
-        {ready && !home && (
-          <button disabled={busy} onClick={() => go("home")}>
-            Menu
-          </button>
-        )}
-        {!quick && mode !== "fallback" && (
-          <button
-            className="outline"
-            disabled={busy}
-            onClick={() => go("quick")}
-          >
-            Quick view ↗
-          </button>
+        {ready && !home && <button onClick={() => go("home")}>Menu</button>}
+        {mode !== "fallback" && (
+          <>
+            <button onClick={(event) => openPortfolio(event, "contact")}>
+              Contact
+            </button>
+            <button
+              className="outline"
+              onClick={(event) => openPortfolio(event, "projects")}
+            >
+              View projects
+            </button>
+          </>
         )}
       </header>
       {home && (
         <section>
-          <h1>Keshav Bansal</h1>
-          <label>{p.role}</label>
+          <h1>{p.name}</h1>
+          <p>{p.intro}</p>
+          <button
+            className="stack-link"
+            onClick={(event) => openPortfolio(event, "stack")}
+            aria-label="Go, C++, TypeScript and Flutter. See my stack"
+          >
+            Go · C++ · TypeScript · Flutter <span aria-hidden="true">↗</span>
+          </button>
+          <FeaturedPaper
+            project={PROJECTS[0]}
+            onOpen={(event) => openPortfolio(event, PROJECTS[0].id)}
+          />
         </section>
       )}
-      {story && i === 2 && <Papers flying={busy} />}
-      {story && i < 4 && (!defense || cue === "Locked") && (
-        <div
-          key={i + "-" + busy}
-          className={"speech " + (busy ? "answer" : "")}
-          role="status"
-        >
-          <strong>
-            {busy ? "KESHAV" : "THE WARDEN"}　 /　0{i + 1}　{chapters[i]}
-          </strong>
-          <blockquote>
-            {(busy ? lines[i] : questions[i]).split(" ").map((word, j) => (
-              <span
-                key={j}
-                style={{
-                  animationDelay: (busy ? 320 + j * 148 : j * 50) + "ms",
-                }}
-              >
-                {word}{" "}
-              </span>
-            ))}
-          </blockquote>
-          {busy && i === 3 && <Contacts />}
-        </div>
+      {story && chapter === 2 && <Papers flying={busy || !canAct} />}
+      {story && (!defense || canAct) && (
+        <Dialogue
+          key={Math.min(chapter, 3) + "-" + (busy || chapter === 4)}
+          chapter={Math.min(chapter, 3)}
+          busy={busy}
+          finished={chapter === 4}
+          reading={reading}
+          suspended={suspended}
+          revealed={dialogue !== "playing"}
+          onRead={toggleReading}
+        />
       )}
-      {(quick || mode === "fallback") && (
-        <aside>
-          {quick && (
-            <button
-              className="close"
-              aria-label="Close quick view"
-              onClick={() => go("home")}
-            >
-              ×
-            </button>
-          )}
-          <div className="quick-content" tabIndex={0}>
-            {mode === "fallback" && "3D unavailable · Portfolio view"}
-            {chapters.map((_, j) => (
-              <Info key={j} i={j} />
-            ))}
-          </div>
-        </aside>
+      {(panelOpen || mode === "fallback") && (
+        <Portfolio
+          target={panel || "contact"}
+          fallback={unavailable}
+          backTo={story ? "story" : free ? "match" : "menu"}
+          onClose={() => setPanel(null)}
+        />
       )}
-      <footer aria-live="polite">
+      <footer
+        aria-live={free ? "off" : "polite"}
+        className={home ? "opening" : undefined}
+      >
         {home ? (
           <>
+            <p>Get to know me in four moves</p>
             <button
               className="red"
               disabled={!ready}
@@ -294,24 +407,31 @@ export default function App() {
                 go("free");
               }}
             >
-              ◆　Free play　◆
+              Free play
+            </button>
+            <button disabled={!ready} onClick={() => go("versus")}>
+              2 players
             </button>
           </>
         ) : free ? (
-          <Fight arena={arena.current} />
-        ) : story && !busy && (!defense || cue === "Locked") ? (
-          i === 4 ? (
-            <>
-              <div>Duel complete</div>
-              <Contacts />
-              <button className="red" onClick={() => go("home")}>
-                [Space] Menu
-              </button>
-            </>
+          <Fight
+            arena={arena.current}
+            local={mode === "versus"}
+            covered={suspended}
+          />
+        ) : story && !busy && (!defense || canAct) ? (
+          chapter === 4 ? (
+            <button className="red" onClick={() => go("home")}>
+              <kbd>[Space]</kbd> Menu
+            </button>
           ) : (
             <button className="red" onClick={() => act(" ")}>
-              [Space]{" "}
-              {["Push back", "Rising arc", "Paper storm", "Final surge"][i]}
+              <kbd>[Space]</kbd>{" "}
+              {
+                ["Push back", "Rising arc", "Paper storm", "Final surge"][
+                  chapter
+                ]
+              }
             </button>
           )
         ) : null}

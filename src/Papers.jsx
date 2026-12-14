@@ -1,4 +1,31 @@
-import { PROJECTS } from "./data";
+import { PAPERS } from "./data";
+export function ProjectPreview({ project, loading }) {
+  return (
+    <img
+      loading={loading}
+      src={project.preview}
+      alt={project.alt}
+      onError={(event) => {
+        event.currentTarget.hidden = true;
+      }}
+    />
+  );
+}
+
+export function FeaturedPaper({ project, onOpen }) {
+  return (
+    <button
+      className="sheet featured"
+      onClick={onOpen}
+      aria-label={`Explore ${project.name}`}
+    >
+      <ProjectPreview project={project} />
+      <span>Explore {project.name} ↗</span>
+      <small>{project.tagline}</small>
+    </button>
+  );
+}
+
 export default function Papers({ flying }) {
   return (
     <div
@@ -6,13 +33,13 @@ export default function Papers({ flying }) {
       aria-label="Project papers"
       inert={flying ? "" : undefined}
     >
-      {PROJECTS.map((project) => (
+      {PAPERS.map((project) => (
         <a
           key={project.id}
           href={project.link}
           target="_blank"
           rel="noreferrer"
-          className="paper"
+          className="paper sheet"
           aria-label={project.name + " on GitHub"}
         >
           <div className="ink">

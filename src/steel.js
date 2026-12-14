@@ -92,22 +92,37 @@ export function preload() {
       const id = type + i;
       recordings.set(
         id,
-        fetch("/audio/" + id + ".ogg")
+        fetch("/audio/" + id + ".ogg", { priority: "low" })
           .then((r) => r.arrayBuffer())
           .catch(() => null),
       );
     }
 }
 const decoded = new Map();
-export function combat(type, index) {
+export function combat(type, index, pan = 0) {
   if (!window.AudioContext) return;
   openAudio();
   const layer = (id, speed, level, delay = 0) => {
     const clip = decoded.get(id);
-    if (clip) playClip(clip, speed, level, delay);
+    if (clip) playClip(clip, speed, level, delay, pan);
     else sound(id.startsWith("swing") ? "rush" : "clash");
   };
-  if (type === "paper") {
+  if (type === "round") {
+    // A soft rising cadence under the results, after the impact transient.
+    for (const [i, hz] of [293.66, 440, 587.33].entries())
+      chime(hz, 0.21 + i * 0.13, 0.09);
+  } else if (type === "parry") {
+    layer("hit5", 1.3, 0.71);
+    chime(1174.66, 0.018, 0.16);
+    chime(1760, 0.04, 0.065);
+  } else if (type === "block") {
+    layer("hit2", 0.72, 0.58);
+    thump(0.28);
+  } else if (type === "land") {
+    thump(0.29);
+  } else if (type === "dash") {
+    layer("swing3", 1.44, 0.29);
+  } else if (type === "paper") {
     layer("hit" + (index + 1), [1.52, 1.27, 1.68, 1.13][index], 0.54);
   } else if (type === "push") {
     layer("hit6", 0.73, 0.92);
@@ -126,6 +141,18 @@ export function combat(type, index) {
       [1.04, 0.93, 0.81, 1.12, 0.88, 1.17][index],
       1,
     );
+}
+function chime(frequency, delay, volume) {
+  const osc = ctx.createOscillator(),
+    gain = ctx.createGain(),
+    start = ctx.currentTime + delay;
+  osc.frequency.value = frequency;
+  gain.gain.setValueAtTime(0, start);
+  gain.gain.linearRampToValueAtTime(volume, start + 0.009);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + 1.45);
+  osc.connect(gain).connect(bus);
+  osc.start(start);
+  osc.stop(start + 1.46);
 }
 function thump(volume) {
   const osc = ctx.createOscillator(),
@@ -149,7 +176,7 @@ function decode() {
       .catch(() => {});
   }
 }
-function playClip(clip, speed, level, delay) {
+function playClip(clip, speed, level, delay, pan) {
   const source = ctx.createBufferSource();
   source.buffer = clip;
   source.playbackRate.value = speed;
@@ -160,7 +187,12 @@ function playClip(clip, speed, level, delay) {
   );
   const gain = ctx.createGain();
   gain.gain.value = level;
-  source.connect(gain).connect(bus);
+  source.connect(gain);
+  if (pan && ctx.createStereoPanner) {
+    const position = ctx.createStereoPanner();
+    position.pan.value = pan;
+    gain.connect(position).connect(bus);
+  } else gain.connect(bus);
   source.start(ctx.currentTime + delay, offset);
 }
 

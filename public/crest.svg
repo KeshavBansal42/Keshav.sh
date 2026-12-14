@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="#180f1d" role="img" aria-labelledby="title">
+  <title id="title">Sunset ronin</title>
+  <defs>
+    <clipPath id="sun"><circle cx="63" cy="61" r="51"/></clipPath>
+  </defs>
+  <circle cx="63" cy="61" r="55" fill="#fff0c8" stroke="#180f1d" stroke-width="2"/>
+  <g clip-path="url(#sun)">
+    <circle cx="63" cy="61" r="51"/>
+    <circle cx="63" cy="61" r="47" fill="#ed4126"/>
+    <path d="m8 103 34-21-8-33 58-7-13 43 30 20-38 16-43-3Z"/>
+    <path d="M10 83q15 1 35-6l36-5-34 16-23 9Z" fill="#180f1d"/>
+    <path d="M5 83q16 6 38-3l32-5-28 13-31 8Z" fill="#ef3b21"/>
+    <path d="m46 65 16 3-5 5-8-3zm21 2 15-9-4 9-9 4Z" fill="#fff3cf"/>
+  </g>
+  <path d="M2 68 60 18l52 30-21 9-28 3-15 4-15-2Z"/>
+  <path d="M2 68 60 20l50 28-50-20-32 28 64-8Z" fill="#ffefbf"/>
+  <path d="m33 62 32-6-23 10zm26-29L44 50l-6 1Z" fill="#ffb74e"/>
+  <path d="M23 102Q75 78 125 22l-4 20Q92 85 31 116Z"/>
+  <path d="M27 105Q84 74 125 22l-6 17Q82 85 32 111Z" fill="#fff5d5"/>
+  <path d="m3 115 25-15 7 12-26 14Z"/>
+  <path d="m6 116 21-12 4 6-21 12Z" fill="#fff0c8"/>
+  <path d="m12 116 3-4 5 1-3 4zm8-5 3-4 5 1-3 4Z" fill="#c72e15"/>
+  <path d="m21 97 5-3 14 23-5 3Z" fill="#ffb340" stroke="#180f1d" stroke-width="1.6"/>
+</svg>
